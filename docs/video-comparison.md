@@ -3429,13 +3429,26 @@ The directional search paid the expanded transform alphabet's coefficient signal
 | Joint skip with the local reference error allowance | 405,560 | 289,027 | 81,204 | 40.961923 | 0.965593 |
 | Try directional transforms on hidden pictures | 407,594 | 288,347 | 83,918 | 40.965341 | 0.965621 |
 | Also optimize directional coefficient levels | 407,555 | 288,526 | 83,700 | 40.962599 | 0.965576 |
+| Try directional and flipped transforms on hidden pictures | 410,927 | 288,668 | 86,930 | 40.966910 | 0.965633 |
 | Allow 8×8 luma transforms to split into four 4×4 transforms on hidden pictures | 404,380 | 289,080 | 79,971 | 40.964479 | 0.965634 |
 
-The two directional encodes reduced hidden payload and increased the full GOP byte count. The smaller-square trial split 40 hidden luma blocks and saved 1,180 bytes at slightly higher PSNR and luma SSIM. Most of the saving came from the displayed pictures that used the newly reconstructed references. Its matched GOP ratios were 1.696× libaom's bytes at YUV PSNR and 1.667× at luma SSIM. It retained the original keyframe and passed the archive guard. The largest picture loss was 0.392 dB.
+The directional encodes reduced hidden payload and increased the full GOP byte count. The smaller-square trial split 40 hidden luma blocks and saved 1,180 bytes at slightly higher PSNR and luma SSIM. Most of the saving came from the displayed pictures that used the newly reconstructed references. Its matched GOP ratios were 1.696× libaom's bytes at YUV PSNR and 1.667× at luma SSIM. It retained the original keyframe and passed the archive guard. The largest picture loss was 0.392 dB.
 
 The same small-square rule saved 1,103 bytes on Firehole River at 0.006 dB lower PSNR and used 10 extra bytes on Elk Bugling at 0.012 dB higher PSNR. Both passed the original archive guard. The three full Q84 development clips used 2,177,851 bytes, or 1.733× libaom at matched PSNR and 1.822× at matched luma SSIM. With the same prior compound-skip settings they used 1.735× and 1.824×. AV1Sharp, libaom and dav1d agreed on all 30 reconstructed pictures for every trial and all 120 pictures for each replay. Independently decoded squared errors matched the encoder's guard on each picture of the three small-square GOPs.
 
-The decoder trace covered the two libaom encodes bracketing the GOP's PSNR. In inter blocks with a residual flag set, rectangles covered 1.79–2.11% of hidden luma area. Directional transforms with nonzero coefficients covered 13.85–16.75%, including 6.92–8.62% with a flipped directional transform. The first AV1Sharp directional trial reached 0.07% with its existing two-dimensional directional choices. All five traced streams still matched the independent decoder hashes.
+The decoder trace covered the two libaom encodes bracketing the GOP's PSNR. In inter blocks with a residual flag set, rectangles covered 1.79–2.11% of hidden luma area. Directional transforms with nonzero coefficients covered 13.85–16.75%, including 6.92–8.62% with a flipped directional transform. The first AV1Sharp directional trial reached 0.07% with its existing two-dimensional directional choices. The flipped variant reached 0.15% total directional area, including 0.11% flipped. All six traced streams still matched the independent decoder hashes.
+
+#### Prediction error before coding coefficients
+
+The decoder saved the luma prediction error before reading residual coefficients on Coral Garden picture 72. All three streams coded this picture as a hidden reference. The comparison used the same 905,600 luma samples in each stream, or 98.26% of the picture. Each sample was in an inter block with no intra blend in all three encodes.
+
+| Stream | Prediction luma MSE on shared samples | Luma coefficient bits for picture 72 | Tile bytes |
+|---|---:|---:|---:|
+| AV1Sharp, smaller-square trial | 35.99 | 122,531 | 18,927 |
+| libaom CRF 34 | 17.49 | 39,457 | 6,136 |
+| libaom CRF 36 | 18.12 | 34,614 | 5,373 |
+
+Libaom starts from about half the luma prediction error on the shared area. The coefficient and tile counts cover the full picture. The quality bracket covers the whole GOP, and each stream uses its own reconstructed references, motion and partitions. The measurement leaves their separate contributions open. All three decoder hashes agreed for every stream. With profiling disabled, the Windows Release video suite reproduced all 191 earlier IVF fixture hashes.
 
 ### Quantization of hidden references
 
