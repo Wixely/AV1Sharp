@@ -3,12 +3,16 @@
     <RootNamespace>AV1Sharp</RootNamespace>
     <PackageId>AV1Sharp</PackageId>
     <Description>Experimental managed AVIF image and AV1 video encoders and decoders.</Description>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>preview</VersionSuffix>
     <IsAotCompatible>true</IsAotCompatible>
     <NoWarn>$(NoWarn);CA1814;CA1859</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AV1Sharp.Checks" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
     <EmbeddedResource Include="QuantizerMatrices.bin" LogicalName="AV1Sharp.QuantizerMatrices" />
   </ItemGroup>
 </Project>

@@ -2,6 +2,16 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "AV1Sharp CLI",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build: AV1Sharp",
+      "program": "${workspaceFolder}/src/AV1Sharp.Cli/bin/Debug/net10.0/AV1Sharp.Cli.dll",
+      "cwd": "${workspaceFolder}",
+      "args": ["--help"],
+      "console": "internalConsole"
+    },
+    {
       "name": "AV1Sharp image checks",
       "type": "coreclr",
       "request": "launch",

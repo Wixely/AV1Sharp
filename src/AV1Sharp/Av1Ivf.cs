@@ -43,6 +43,7 @@ public sealed record Av1Picture(int Width, int Height, int Index, bool IsKeyFram
     public int RenderHeight { get; init; } = Height;
     public Av1ColorInfo ColorInfo { get; init; } = new(2, 2, 2, false, 0);
     public int BitDepth { get; init; } = 8;
+    public int Profile { get; init; }
     public bool Monochrome { get; init; }
     public bool SubsamplingX { get; init; } = true;
     public bool SubsamplingY { get; init; } = true;
@@ -156,6 +157,18 @@ public static class Av1Ivf
             WritePacket(destination, i, [0x12, 0, .. picture]);
             if (keyFrameInterval > 1) previous = encoder.Reconstruction;
         }
+    }
+
+    public static byte[] Encode(ReadOnlySpan<byte> yuv420, Av1VideoInfo info, int quantizer = 60, int keyFrameInterval = 30)
+    {
+        var encoder = new Av1Encoder(info.Width, info.Height, quantizer, keyFrameInterval);
+        if (yuv420.Length != (long)encoder.FrameBytes * info.FrameCount)
+            throw new ArgumentException("Expected exactly the declared number of I420 frames.", nameof(yuv420));
+        using var output = new MemoryStream();
+        WriteHeader(output, info);
+        for (int i = 0; i < info.FrameCount; i++)
+            WritePacket(output, i, encoder.EncodeFrame(yuv420.Slice(i * encoder.FrameBytes, encoder.FrameBytes)));
+        return output.ToArray();
     }
 
     public static void Encode(Stream yuv420, Stream destination, Av1VideoInfo info, int quantizer = 60, int keyFrameInterval = 30)

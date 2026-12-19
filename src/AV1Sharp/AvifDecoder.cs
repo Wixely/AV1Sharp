@@ -107,6 +107,12 @@ public static partial class AvifDecoder
     public static IEnumerable<DecodedAvifFrame> DecodeSequenceSamples(ReadOnlyMemory<byte> file, Av1VideoDecodeLimits limits)
     {
         var sequence = AvifSequenceReader.Read(file.Span, limits);
+        foreach (var frame in DecodeSamples(file, sequence, limits)) yield return frame;
+    }
+
+    internal static IEnumerable<DecodedAvifFrame> DecodeSamples(ReadOnlyMemory<byte> file,
+        AvifSequenceReader.Sequence sequence, Av1VideoDecodeLimits limits)
+    {
         var track = sequence.Color;
         var alpha = sequence.Alpha;
         if (track.DecodedSampleBytes + (alpha?.DecodedSampleBytes ?? 0L) > MaximumDecodedSequenceBytes)
@@ -194,8 +200,21 @@ public static partial class AvifDecoder
     }
 
     public static DecodedRgbaImage DecodeRgba(ReadOnlySpan<byte> file)
+        => RenderRgba(DecodePicture(file));
+
+    internal static DecodedRgbaImage RenderPlanes(DecodedAvifPlanes image)
     {
-        var image = DecodePicture(file);
+        if (image.TransferCharacteristics is 16 or 18)
+            throw new NotSupportedException("HDR previews require tone mapping. Use native YUV output.");
+        var color = new Av1ColorConfiguration(image.BitDepth, image.Monochrome, image.ColorPrimaries,
+            image.TransferCharacteristics, image.MatrixCoefficients == 2 ? 1 : image.MatrixCoefficients,
+            image.FullRange, image.SubsamplingX, image.SubsamplingY, image.ChromaSamplePosition, false);
+        return RenderRgba(new(image.Width, image.Height, image.Samples, color, image.Metadata ?? new(),
+            image.Alpha, image.Premultiplied));
+    }
+
+    private static DecodedRgbaImage RenderRgba(Picture image)
+    {
         var rgb = ConvertRgb(image);
         var alpha = DisplayAlpha(image);
         var rgba = new byte[image.Width * image.Height * 4];

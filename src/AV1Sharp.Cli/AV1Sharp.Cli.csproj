@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1303</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AV1Sharp/AV1Sharp.csproj" />
+  </ItemGroup>
+  <Target Name="NameNativeCommand" AfterTargets="Publish" Condition="'$(PublishAot)' == 'true'">
+    <PropertyGroup>
+      <CommandExtension Condition="$(RuntimeIdentifier.StartsWith('win'))">.exe</CommandExtension>
+    </PropertyGroup>
+    <Move SourceFiles="$(PublishDir)$(AssemblyName)$(CommandExtension)" DestinationFiles="$(PublishDir)av1sharp$(CommandExtension)" />
+  </Target>
+</Project>

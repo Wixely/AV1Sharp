@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="src/AV1Sharp/AV1Sharp.csproj" />
+  <Project Path="src/AV1Sharp.Cli/AV1Sharp.Cli.csproj" />
   <Project Path="tests/AV1Sharp.Checks/AV1Sharp.Checks.csproj" />
 </Solution>

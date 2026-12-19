@@ -1,0 +1,91 @@
+name: AV1Sharp
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            shell: powershell
+            rid: win-x64
+            ext: .exe
+          - os: ubuntu-latest
+            shell: bash
+            rid: linux-x64
+            ext: ''
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - name: Fetch the public revision
+        run: |
+          git init
+          git fetch --depth 1 "https://github.com/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
+      - run: dotnet restore AV1Sharp.slnx --locked-mode
+      - run: dotnet build AV1Sharp.slnx -c Release --no-restore
+      - name: Check managed commands
+        run: dotnet tests/AV1Sharp.Checks/bin/Release/net10.0/AV1Sharp.Checks.dll --cli-checks src/AV1Sharp.Cli/bin/Release/net10.0/AV1Sharp.Cli${{ matrix.ext }}
+      - name: Build native CLI
+        run: dotnet publish src/AV1Sharp.Cli -c Release -r ${{ matrix.rid }} -p:PublishAot=true -o publish
+      - name: Check standalone commands
+        run: dotnet tests/AV1Sharp.Checks/bin/Release/net10.0/AV1Sharp.Checks.dll --cli-checks publish/av1sharp${{ matrix.ext }}
+      - name: Check container and PNG interoperability
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          dotnet tests/AV1Sharp.Checks/bin/Release/net10.0/AV1Sharp.Checks.dll --cli-checks publish/av1sharp ffmpeg
+
+  assets:
+    if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            shell: powershell
+            rid: win-x64
+            ext: .exe
+          - os: ubuntu-latest
+            shell: bash
+            rid: linux-x64
+            ext: ''
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - run: |
+          git init
+          git fetch --depth 1 "https://github.com/${{ github.repository }}.git" "${{ github.sha }}"
+          git checkout --detach FETCH_HEAD
+      - run: dotnet publish src/AV1Sharp.Cli -c Release -r ${{ matrix.rid }} -p:PublishAot=true -o publish
+      - run: dotnet run --project tests/AV1Sharp.Checks -c Release -- --cli-checks publish/av1sharp${{ matrix.ext }}
+      - name: Build package
+        if: runner.os == 'Linux'
+        run: dotnet pack src/AV1Sharp -c Release -o packages -p:PackageVersion="${GITHUB_REF_NAME#v}"
+      - name: Attach tested binary to the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          cp "publish/av1sharp${{ matrix.ext }}" "av1sharp-${{ matrix.rid }}${{ matrix.ext }}"
+          gh release upload "$TAG" "av1sharp-${{ matrix.rid }}${{ matrix.ext }}" --repo "$GITHUB_REPOSITORY"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            gh release upload "$TAG" packages/*.nupkg --repo "$GITHUB_REPOSITORY"
+          fi

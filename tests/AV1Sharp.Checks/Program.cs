@@ -5,6 +5,12 @@ using System.Security.Cryptography;
 using System.Text;
 using AV1Sharp;
 
+if (args is ["--cli-checks", _] or ["--cli-checks", _, _])
+{
+    CliChecks.Run(args[1], args.Length == 3 ? args[2] : null);
+    return 0;
+}
+
 if (args is ["--check-decoder-mutations", ..] && args.Length > 1)
 {
     DecoderMutationChecks.Run(args[1..]);

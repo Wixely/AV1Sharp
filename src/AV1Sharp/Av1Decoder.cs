@@ -193,7 +193,7 @@ public sealed class Av1Decoder
         new(Width, Height, index, IsKeyFrame, pixels)
         {
             RenderWidth = RenderWidth, RenderHeight = RenderHeight, ColorInfo = ColorInfo,
-            BitDepth = BitDepth, Monochrome = Monochrome, SubsamplingX = SubsamplingX, SubsamplingY = SubsamplingY,
+            Profile = Sequence.Profile, BitDepth = BitDepth, Monochrome = Monochrome, SubsamplingX = SubsamplingX, SubsamplingY = SubsamplingY,
             TemporalId = temporalId, SpatialId = spatialId
         };
 

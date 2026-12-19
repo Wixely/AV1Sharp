@@ -25,13 +25,13 @@ internal static class AvifSequenceReader
     }
     internal sealed record Sequence(Track Color, Track? Alpha, bool Premultiplied);
 
-    internal static Sequence Read(ReadOnlySpan<byte> file, Av1VideoDecodeLimits limits)
+    internal static Sequence Read(ReadOnlySpan<byte> file, Av1VideoDecodeLimits limits, bool video = false)
     {
         limits.Validate();
         Require(file.Length <= MaximumSequenceFileBytes);
         var top = new Reader(file, new(0, file.Length));
         var brands = top.Box();
-        Require(brands.Type == "ftyp" && HasSequenceBrand(file, brands.Content));
+        Require(brands.Type == "ftyp" && (video || HasSequenceBrand(file, brands.Content)));
         IsoRange? movie = null;
         var media = new List<IsoRange>();
         while (!top.Empty)
@@ -43,6 +43,7 @@ internal static class AvifSequenceReader
                 movie = box.Content;
             }
             else if (box.Type == "mdat") media.Add(box.Content);
+            else if (video && box.Type == "moof") throw new NotSupportedException("Fragmented MP4 is not supported.");
         }
         Require(movie.HasValue && media.Count > 0);
         var tables = Children(file, movie!.Value, allowTracks: true);
@@ -54,14 +55,14 @@ internal static class AvifSequenceReader
             var entry = entries.Box();
             if (entry.Type != "trak") continue;
             Require(tracks.Count < MaximumTracks);
-            if (ReadTrack(file, entry.Content, media, movieTimescale, limits) is { } track)
+            if (ReadTrack(file, entry.Content, media, movieTimescale, limits, video) is { } track)
             {
                 Require(!tracks.Exists(other => other.Id == track.Id));
                 tracks.Add(track);
             }
         }
         var main = tracks.Find(track => track.AuxiliaryOf == 0 && !track.IsAlpha) ??
-            throw new InvalidDataException("Missing AVIF image sequence track.");
+            throw new InvalidDataException(video ? "Missing AV1 video track." : "Missing AVIF image sequence track.");
         var alpha = tracks.Find(track => track.IsAlpha && track.AuxiliaryOf == main.Id);
         Require(main.PremultipliedBy == 0 || (alpha is not null && main.PremultipliedBy == alpha.Id));
         if (alpha is not null)
@@ -85,14 +86,15 @@ internal static class AvifSequenceReader
     }
 
     private static Track? ReadTrack(ReadOnlySpan<byte> file, IsoRange range, List<IsoRange> media, uint movieTimescale,
-        Av1VideoDecodeLimits limits)
+        Av1VideoDecodeLimits limits, bool video)
     {
         var track = Children(file, range);
         var mediaBox = Children(file, Required(track, "mdia"));
         var handler = new Reader(file, Required(mediaBox, "hdlr"));
         handler.FullBox(0);
         Require(handler.Number(4) == 0);
-        if (handler.Text(4) is not ("pict" or "auxv")) return null;
+        string handlerType = handler.Text(4);
+        if (video ? handlerType != "vide" : handlerType is not ("pict" or "auxv")) return null;
         var header = new Reader(file, Required(track, "tkhd"));
         int size = header.FullBox(1, out _) == 0 ? 4 : 8;
         header.Skip(size * 2);
@@ -116,6 +118,7 @@ internal static class AvifSequenceReader
         var sampleDescription = new Reader(file, Required(sampleTable, "stsd"));
         Require(sampleDescription.FullBox(0) == 0 && sampleDescription.Number(4) == 1);
         var description = sampleDescription.Box();
+        if (video && description.Type != "av01") return null;
         Require(description.Type == "av01" && sampleDescription.Empty);
         var visual = new Reader(file, description.Content);
         Require(visual.Number(6) == 0 && visual.Number(2) == 1);
@@ -175,7 +178,8 @@ internal static class AvifSequenceReader
             Require(editFlags is 0 or 1 && edit.Number(4) == 1);
             ulong segment = edit.Number(editSize);
             Require(segment > 0 && edit.Number(editSize) == 0 && edit.Number(4) == 65536 && edit.Empty);
-            Require((decimal)segment * timeScale == (decimal)mediaDuration * movieTimescale);
+            decimal rounding = (decimal)segment * timeScale - (decimal)mediaDuration * movieTimescale;
+            Require(video ? editFlags == 0 && Math.Abs(rounding) < timeScale : rounding == 0);
             if (editFlags == 1)
             {
                 ulong unlimited = size == 4 ? uint.MaxValue : ulong.MaxValue;
@@ -345,12 +349,12 @@ internal static class AvifSequenceReader
         return id;
     }
 
-    private static bool HasSequenceBrand(ReadOnlySpan<byte> file, IsoRange range)
+    internal static bool HasSequenceBrand(ReadOnlySpan<byte> file, IsoRange range, string brand = "avis")
     {
         var box = new Reader(file, range);
-        bool found = box.Text(4) == "avis";
+        bool found = box.Text(4) == brand;
         box.Skip(4);
-        while (!box.Empty) found |= box.Text(4) == "avis";
+        while (!box.Empty) found |= box.Text(4) == brand;
         return found;
     }
 

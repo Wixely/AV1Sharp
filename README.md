@@ -2,7 +2,64 @@
 
 AV1Sharp is an experimental .NET 10 library for AV1 video and still or animated AVIF. The [MIT-licensed](LICENSE) C# implementation runs without native codecs. The [interoperability inventory](docs/interoperability.md) lists the stills and video streams tested against independent codecs.
 
-Build with `dotnet build AV1Sharp.slnx -c Release`. Reference [AV1Sharp.csproj](src/AV1Sharp/AV1Sharp.csproj) and import `AV1Sharp`. The [checks project](tests/AV1Sharp.Checks) also provides the command-line tools. Only the interoperability tests require FFmpeg.
+AV1Sharp is a sister project to [H264Sharp](https://github.com/Wixely/H264Sharp). Both accept raw I420 input and use the same commands for posters, timed thumbnails and batch extraction. The [compatibility guide](docs/h264sharp-comparison.md) covers differences in timing, formats and encoding options.
+
+## Build and run
+
+Build with `dotnet build AV1Sharp.slnx -c Release`. Run `dotnet run --project src/AV1Sharp.Cli -c Release -- --help` or publish a standalone Windows executable with the .NET 10 SDK and Visual Studio C++ build tools.
+
+```powershell
+$env:Path = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;$env:Path"
+dotnet publish src/AV1Sharp.Cli -c Release -r win-x64 -p:PublishAot=true -p:NuGetLockFilePath=obj/native.lock.json -o artifacts/cli
+./artifacts/cli/av1sharp.exe --help
+```
+
+For Linux x64, publish on Linux with `-r linux-x64`. The [checks project](tests/AV1Sharp.Checks) retains the experimental encoder options and fixture commands. Only the interoperability checks need FFmpeg.
+
+## CLI usage
+
+With the published binary on your PATH, try these commands. Choose new output paths. The CLI preserves existing files.
+
+```sh
+av1sharp encode input.yuv clip.ivf --size 320x240 --frames all --fps 30 --qp 60
+av1sharp --info clip.ivf
+av1sharp clip.ivf poster.png
+av1sharp clip.ivf first.yuv
+av1sharp decode clip.ivf complete.yuv
+av1sharp clip.mp4 thumb.png --at 1:23.5
+av1sharp clip.webm middle.png --at-pct 0.5
+av1sharp clip.ivf frames --frames 5,10-15,20
+av1sharp animation.avif images --frames all
+```
+
+Encoding defaults to one frame. Use `--frames N` to encode the first N pictures or `--frames all` for the whole file. Extraction uses zero-based display indices and inclusive ranges. Index 5 becomes `frame_00005.png`. A timestamp selects the picture on screen, with times past the end selecting the last picture. Percentages run from 0 to 1.
+
+| Input | CLI and Av1Media support |
+| --- | --- |
+| AV1 IVF | Streaming decode, rational timestamps and unknown packet counts. The last interval estimates the final picture duration. |
+| AV1 MP4 | Non-fragmented files with an `av01` video track, up to 512 samples and simple full-duration edits. |
+| AV1 WebM | Known-size elements, unlaced AV1 blocks in display order, up to 100,000 blocks. |
+| AVIF | Still images and one cycle of an animated sequence. PNG preserves alpha and applies display transforms. |
+
+MP4, WebM and AVIF readers buffer up to 64 MiB. Still AVIF uses the tighter limits below. Video defaults to 1920×1080 and one displayed picture per packet. PNG converts SDR to eight-bit RGBA and assumes BT.709 for an unspecified matrix. PQ and HLG previews require tone mapping and are rejected. Raw output preserves coded planes, sampling and bit depth without alpha. Only eight-bit 4:2:0 output can feed the basic I420 encoder directly.
+
+## Library usage
+
+Reference [AV1Sharp.csproj](src/AV1Sharp/AV1Sharp.csproj) or create a local NuGet package with `dotnet pack src/AV1Sharp -c Release -o artifacts/packages`. The same assembly handles encoding, decoding and PNG output.
+
+```csharp
+using AV1Sharp;
+
+byte[] raw = File.ReadAllBytes("three-frames.yuv");
+byte[] ivf = Av1Ivf.Encode(raw, new Av1VideoInfo(320, 240, 30, 3));
+using var media = Av1Media.Open(ivf); // Also accepts a file path.
+using var poster = File.Open("poster.png", FileMode.CreateNew);
+media.DecodeFirstFrame().WritePng(poster);
+foreach (var frame in media.DecodeFrames())
+    Console.WriteLine($"{frame.TimeSeconds} s, {frame.Image.Width}x{frame.Image.Height}");
+```
+
+Keep the reader open during enumeration. Each enumeration starts at the beginning. Finish one before starting another. Use the stream APIs below for large raw inputs.
 
 The [improvement plan](docs/improvement-plan.md) prioritises smaller video files at matched quality, followed by support for AV1 and AVIF files from other encoders. It tracks decoding and encoding coverage separately.
 
