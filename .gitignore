@@ -1,0 +1,10 @@
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.avif
+*.ivf
+*.yuv
+*.ppm
+*.webm

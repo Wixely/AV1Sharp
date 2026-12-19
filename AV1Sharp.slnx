@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/AV1Sharp/AV1Sharp.csproj" />
+  <Project Path="tests/AV1Sharp.Checks/AV1Sharp.Checks.csproj" />
+</Solution>
