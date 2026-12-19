@@ -71,6 +71,7 @@ internal static class VideoChecks
         CheckPackets();
         CheckObuFraming();
         CheckIvfTiming();
+        CheckSharedIvfStream();
         await CheckIvfByteBudget(directory, ffmpeg);
         CheckReferenceSlots();
         CheckCompoundPredictorClamping();
@@ -2814,6 +2815,27 @@ internal static class VideoChecks
         throw new InvalidDataException("Invalid video was accepted.");
     }
 
+    private static void CheckSharedIvfStream()
+    {
+        var info = new Av1VideoInfo(8, 8, 30, 1);
+        Check(stream => Av1Ivf.Encode(stream, stream, info));
+        Check(stream => Av1Ivf.EncodeBuffered(stream, stream, info));
+        Check(stream => Av1Ivf.EncodeLossless(stream, stream, new(8, 8, 1, 30, 1)));
+
+        static void Check(Action<Stream> encode)
+        {
+            byte[] raw = new byte[96];
+            using var stream = new MemoryStream(raw);
+            try { encode(stream); }
+            catch (ArgumentException ex) when (ex.ParamName == "destination")
+            {
+                if (stream.Position == 0 && !raw.AsSpan().ContainsAnyExcept((byte)0)) return;
+                throw new InvalidDataException("IVF encoding modified the shared input stream.", ex);
+            }
+            throw new InvalidDataException("IVF encoding accepted a shared input and output stream.");
+        }
+    }
+
     private static void CheckIvfTiming()
     {
         var encoder = new Av1Encoder(32, 24);
@@ -3057,6 +3079,11 @@ internal static class VideoChecks
             await Compare(ffmpeg, file, "libaom-av1", picture.Pixels);
             byte[] lowOverhead = File.ReadAllBytes(file)[44..];
             byte[] annexB = WrapAnnexB(lowOverhead, groups);
+            using var consecutive = new MemoryStream([.. annexB, .. annexB]);
+            using var pictures = Av1Elementary.DecodePictures(consecutive, Av1ElementaryFormat.AnnexB).GetEnumerator();
+            if (!pictures.MoveNext() || consecutive.Position != annexB.Length ||
+                !pictures.MoveNext() || consecutive.Position != consecutive.Length || pictures.MoveNext())
+                throw new InvalidDataException("Annex B decoding did not stop at each temporal unit boundary.");
             var decoder = new Av1Decoder();
             if (!decoder.DecodeAnnexBTemporalUnit(annexB).AsSpan().SequenceEqual(picture.Pixels))
                 throw new InvalidDataException($"Annex B changed the independent reconstruction for {name}.");

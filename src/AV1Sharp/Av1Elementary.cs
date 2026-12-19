@@ -32,7 +32,6 @@ public static class Av1Elementary
                 AvifDecoder.Require(length > 0);
                 Append(source, packet, length);
                 pictures = decoder.DecodeAnnexBPictures(packet.GetBuffer().AsSpan(0, (int)packet.Length), point);
-                nextByte = source.ReadByte();
             }
             else
             {
@@ -40,6 +39,7 @@ public static class Av1Elementary
                 pictures = decoder.DecodeTemporalUnit(packet.GetBuffer().AsSpan(0, (int)packet.Length), point);
             }
             foreach (var picture in pictures) yield return picture;
+            if (format == Av1ElementaryFormat.AnnexB) nextByte = source.ReadByte();
         }
     }
 

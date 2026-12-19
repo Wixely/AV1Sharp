@@ -59,6 +59,13 @@ public sealed record Av1Picture(int Width, int Height, int Index, bool IsKeyFram
 
 public static class Av1Ivf
 {
+    private static void ValidateDestination(Stream source, Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!destination.CanWrite || ReferenceEquals(source, destination))
+            throw new ArgumentException("Use a separate writable destination stream.", nameof(destination));
+    }
+
     public static void EncodeLossless(Stream nativePlanes, Stream destination, Av1IvfInfo info,
         int bitDepth = 8, bool monochrome = false, bool subsamplingX = true, bool subsamplingY = true,
         bool fullRange = true, int? maximumPacketBytes = null)
@@ -109,7 +116,7 @@ public static class Av1Ivf
         bool fullRange, int? maximumPacketBytes, int keyFrameInterval = 1)
     {
         ArgumentNullException.ThrowIfNull(nativePlanes);
-        ArgumentNullException.ThrowIfNull(destination);
+        ValidateDestination(nativePlanes, destination);
         if (!Av1Syntax.ValidNativeSize(info.Width, info.Height) || info.TimeBaseNumerator == 0 ||
             info.TimeBaseDenominator == 0 || info.PacketCount is 0 or > int.MaxValue)
             throw new ArgumentOutOfRangeException(nameof(info));
@@ -317,13 +324,10 @@ public static class Av1Ivf
         out int quantizer, int keyFrameInterval = 30, int referenceFrames = 1)
     {
         ArgumentNullException.ThrowIfNull(yuv420);
-        ArgumentNullException.ThrowIfNull(destination);
+        ValidateDestination(yuv420, destination);
         ArgumentOutOfRangeException.ThrowIfLessThan(targetBytes, 1);
         if (!yuv420.CanRead || !yuv420.CanSeek)
             throw new ArgumentException("Target-size encoding requires a readable, seekable source.", nameof(yuv420));
-        if (!destination.CanWrite || ReferenceEquals(yuv420, destination))
-            throw new ArgumentException("Use a separate writable destination stream.", nameof(destination));
-
         long start = yuv420.Position;
         using var counter = new PacketByteCounter(targetBytes);
         quantizer = 0;
@@ -397,7 +401,7 @@ public static class Av1Ivf
         bool rateDistortionSkip = false, bool intraBlockRefresh = false)
     {
         ArgumentNullException.ThrowIfNull(yuv420);
-        ArgumentNullException.ThrowIfNull(destination);
+        ValidateDestination(yuv420, destination);
         ArgumentOutOfRangeException.ThrowIfLessThan(deblockingStrength, -1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(deblockingStrength, 63);
         ArgumentOutOfRangeException.ThrowIfNegative(chromaDeblocking);
@@ -507,7 +511,7 @@ public static class Av1Ivf
         bool alignBufferedGroups = false, bool rateDistortionSkip = false)
     {
         ArgumentNullException.ThrowIfNull(yuv420);
-        ArgumentNullException.ThrowIfNull(destination);
+        ValidateDestination(yuv420, destination);
         if (!Av1Syntax.ValidSize(info.Width, info.Height)) throw new ArgumentOutOfRangeException(nameof(info));
         ArgumentOutOfRangeException.ThrowIfLessThan(quantizer, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(quantizer, 255);

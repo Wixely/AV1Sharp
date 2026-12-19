@@ -23,6 +23,25 @@ if ($NativeAot) {
     & dotnet run --project $project -c Release --no-build -- (Join-Path $output 'transforms') $decoder --transforms
 }
 if ($LASTEXITCODE -ne 0) { throw 'Managed AVIF checks failed.' }
+$checks = if ($NativeAot) { Join-Path $publish 'AV1Sharp.Checks.exe' }
+    else { Join-Path (Split-Path -Parent $project) 'bin\Release\net10.0\AV1Sharp.Checks.exe' }
+$cliRoot = Join-Path $output ('cli-' + [Guid]::NewGuid())
+New-Item -ItemType Directory -Path $cliRoot | Out-Null
+Push-Location -LiteralPath $cliRoot
+try {
+    foreach ($arguments in @(@('--unknown', $decoder), @('--hash-av1-elementary', $decoder),
+                             @('fixtures', $decoder, '--verify-directory'))) {
+        $ErrorActionPreference = 'Continue'
+        & $checks @arguments 2>$null
+        $ErrorActionPreference = 'Stop'
+        if ($LASTEXITCODE -ne 2 -or (Get-ChildItem -Force)) {
+            throw "Invalid arguments must return 2 without creating files or directories: $arguments"
+        }
+    }
+}
+finally {
+    Pop-Location
+}
 if ($NativeAot) {
     & (Join-Path $publish 'AV1Sharp.Checks.exe') --video-checks (Join-Path $output 'video-native') $decoder
 } else {
@@ -32,8 +51,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Managed AV1 video checks failed.' }
 if ($MutationChecks) {
     $transforms = Join-Path $output $(if ($NativeAot) { 'transforms-native' } else { 'transforms' })
     $videos = Join-Path $output $(if ($NativeAot) { 'video-native' } else { 'video-checks' })
-    $checks = if ($NativeAot) { Join-Path $publish 'AV1Sharp.Checks.exe' }
-        else { Join-Path (Split-Path -Parent $project) 'bin\Release\net10.0\AV1Sharp.Checks.exe' }
     $seeds = @(
         'oriented-alpha.avif', 'public-grid.avif', 'lossless-collection.avif',
         'lossless-sequence.avif', 'lossless-yuv444p12le.avif', 'item-relative-extents-True.avif', 'lossless-stereo.avif',

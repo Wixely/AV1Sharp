@@ -932,7 +932,9 @@ if (args is ["--decode", var inputPath, var outputPath])
     destination.Write(image.Pixels);
     return 0;
 }
-if (args.Length < 2 || args[0] is "encode" or "decode" or "--info" or "--video-checks" or "--decode")
+if (args.Length < 2 || args[0].StartsWith('-') || args[0] is "encode" or "decode" ||
+    args.Length == 3 && args[2].StartsWith('-') && args[2] != "--transforms" ||
+    args.Length > 3 && args is not [_, _, "--verify-directory" or "--verify-sources", _])
 {
     Console.Error.WriteLine("Usage: AV1Sharp.Checks <output-directory> <ffmpeg-path> [input.ppm]");
     Console.Error.WriteLine("       AV1Sharp.Checks --decode <input.avif> <new-output.ppm>");
