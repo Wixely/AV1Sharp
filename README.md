@@ -4,6 +4,41 @@ AV1Sharp is an experimental .NET 10 library for AV1 video and still or animated 
 
 AV1Sharp is a sister project to [H264Sharp](https://github.com/Wixely/H264Sharp). Both accept raw I420 input and use the same commands for posters, timed thumbnails and batch extraction. The [compatibility guide](docs/h264sharp-comparison.md) covers differences in timing, formats and encoding options.
 
+## Performance
+
+These tests ran on Windows x64 with a Ryzen Threadripper 9960X and .NET 10 NativeAOT. Timings include process startup and file I/O. The small inputs suit thumbnail and preview workloads. They don’t predict HD or 4K performance.
+
+### AVIF images
+
+On five 400×246 thumbnails, AV1Sharp Fast produced files within **0.5% of libaom’s total size**. libaom encoded faster and scored slightly higher on both quality metrics.
+
+| Encoder | Images/s | Total bytes | RGB PSNR (dB) | Luma SSIM |
+| --- | ---: | ---: | ---: | ---: |
+| AV1Sharp Fast Q60 | 5.21 | 158,934 | 37.15 | 0.98940 |
+| libaom CPU 6, CRF 14 | 6.42 | 158,243 | 37.53 | 0.99007 |
+
+The [photo benchmarks](docs/avif-comparison.md) also cover texture detail and an earlier comparison with Magick.NET.
+
+### AV1 video
+
+AV1Sharp encoded four 416×256 clips at **56.9 fps**. At matched YUV PSNR, it used an estimated **68% more bytes than libaom** and **50% more than SVT-AV1**.
+
+The speed and PSNR columns show measured runs at the listed settings. The last column estimates how much space each encoder needed to match AV1Sharp’s PSNR on each clip. H264Sharp didn’t reach a reliable match.
+
+| Encoder | Timed setting | Frames/s | YUV PSNR (dB) | Total MB at matched PSNR |
+| --- | --- | ---: | ---: | ---: |
+| AV1Sharp | Q70 | 56.9 | 39.76 | 4.73 |
+| libaom | CPU 8, CRF 32 | 43.1 | 38.27 | 2.82 |
+| SVT-AV1 | preset 8, CRF 34 | 187.9 | 38.00 | 3.15 |
+| rav1e | speed 8, QP 80 | 19.6 | 37.27 | 3.48 |
+| x264 | medium, CRF 23 | 260.2 | 37.07 | 3.59 |
+| x265 | medium, CRF 25 | 136.5 | 36.61 | 3.60 |
+| H264Sharp | CAVLC, QP 24 | 8.4 | 36.39 | — |
+
+**AV1Sharp decoded at 346.9 fps**, compared with 495.0 fps for libaom and 811.3 fps for dav1d. All three produced identical pixels for the same 480 AV1 frames.
+
+See the [benchmark methods, per-clip results and raw data](docs/codec-benchmarks.md) to reproduce the tests.
+
 ## Build and run
 
 Build with `dotnet build AV1Sharp.slnx -c Release`. Run `dotnet run --project src/AV1Sharp.Cli -c Release -- --help` or publish a standalone Windows executable with the .NET 10 SDK and Visual Studio C++ build tools.

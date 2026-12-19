@@ -3,10 +3,13 @@ param(
     [Parameter(Mandatory, ParameterSetName='Camera')][string]$CameraDirectory,
     [Parameter(Mandatory, ParameterSetName='Photo')][string]$PhotoDirectory,
     [Parameter(Mandatory)][string]$Output,
+    [ValidateRange(0,63)][int]$TimeCrf,
     [ValidateRange(1,255)][int[]]$ExtraFastQuantizers = @(),
     [ValidateRange(0,63)][int[]]$Crfs = @(4,8,10,12,14,16,18,20,24,30)
 )
 $ErrorActionPreference = 'Stop'
+$measureSpeed = $PSBoundParameters.ContainsKey('TimeCrf')
+if ($measureSpeed -and $TimeCrf -notin $Crfs) { throw 'Include the timing CRF in -Crfs.' }
 $cli = (Resolve-Path -LiteralPath $Encoder).Path
 $dir = (New-Item -ItemType Directory -Path $Output -ErrorAction Stop).FullName
 $managed = (New-Item -ItemType Directory -Path (Join-Path $dir 'managed')).FullName
@@ -19,6 +22,27 @@ if ($photo) {
     $scenes = 'lava','summit','flood','river','geyser'
 }
 $csv = Join-Path $dir 'scores.csv'
+function Measure-ThumbnailEncode([string]$Name, [string]$Tool, [string[]]$Options, [string]$Reference) {
+    $expected = (Get-FileHash -LiteralPath $Reference).Hash
+    $times = foreach ($run in 1..3) {
+        $destination = Join-Path $dir "$scene-$Name-run$run.avif"
+        $arguments = $Options.Clone()
+        $arguments[$arguments.IndexOf('OUTPUT')] = $destination
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        & $Tool @arguments | Out-Null
+        $watch.Stop()
+        if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $destination).Hash -ne $expected) {
+            throw "Timed output differs from the scored file for $scene $Name."
+        }
+        $watch.Elapsed.TotalSeconds
+    }
+    [pscustomobject]@{
+        Scene = $scene
+        Encoder = $Name
+        Runs = 3
+        Seconds = ($times | Sort-Object)[1].ToString('F6', [Globalization.CultureInfo]::InvariantCulture)
+    } | Export-Csv -LiteralPath (Join-Path $dir 'timings.csv') -NoTypeInformation -Append -Encoding ASCII
+}
 'Scene,Encoder,Bytes,RGB_PSNR,Luma_SSIM,TexturePixels,DetailMSE,DetailEnergyRatio' | Set-Content -Encoding ASCII $csv
 
 foreach ($scene in $scenes) {
@@ -41,8 +65,15 @@ foreach ($scene in $scenes) {
     }
     foreach ($crf in $Crfs) {
         $control = Join-Path $dir "$scene-libaom-$crf.avif"
-        ffmpeg -v error -n -i $ppm -vf 'scale=out_range=full:out_color_matrix=bt601,format=yuv420p' -color_range pc -colorspace bt470bg -c:v libaom-av1 -still-picture 1 -threads 1 -cpu-used 6 -crf $crf -b:v 0 $control
+        $options = @('-v','error','-n','-i',$ppm,'-vf','scale=out_range=full:out_color_matrix=bt601,format=yuv420p',
+            '-color_range','pc','-colorspace','bt470bg','-c:v','libaom-av1','-still-picture',1,'-threads',1,
+            '-cpu-used',6,'-crf',$crf,'-b:v',0)
+        ffmpeg @options $control
         if ($LASTEXITCODE) { throw 'libaom encode failed.' }
+        if ($measureSpeed -and $crf -eq $TimeCrf) {
+            Measure-ThumbnailEncode 'fast' $cli @('--thumbnail-fast',$ppm,'OUTPUT',60) (Join-Path $managed "$scene-fast.avif")
+            Measure-ThumbnailEncode "libaom-$crf" (Get-Command ffmpeg).Source ($options + 'OUTPUT') $control
+        }
         $modes += "libaom-$crf"
     }
     foreach ($mode in $modes) {
