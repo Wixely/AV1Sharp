@@ -33,6 +33,12 @@ jobs:
           git init
           git fetch --depth 1 "https://github.com/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout --detach FETCH_HEAD
+      - name: Use the locked SDK on Windows
+        if: runner.os == 'Windows'
+        run: ./scripts/ci-sdk.ps1
+      - name: Use the locked SDK on Linux
+        if: runner.os == 'Linux'
+        run: bash scripts/ci-sdk.sh
       - run: dotnet restore AV1Sharp.slnx --locked-mode
       - run: dotnet build AV1Sharp.slnx -c Release --no-restore
       - name: Check managed commands
@@ -73,6 +79,13 @@ jobs:
           git init
           git fetch --depth 1 "https://github.com/${{ github.repository }}.git" "${{ github.sha }}"
           git checkout --detach FETCH_HEAD
+      - name: Use the locked SDK on Windows
+        if: runner.os == 'Windows'
+        run: ./scripts/ci-sdk.ps1
+      - name: Use the locked SDK on Linux
+        if: runner.os == 'Linux'
+        run: bash scripts/ci-sdk.sh
+      - run: dotnet restore AV1Sharp.slnx --locked-mode
       - run: dotnet publish src/AV1Sharp.Cli -c Release -r ${{ matrix.rid }} -p:PublishAot=true -o publish
       - run: dotnet run --project tests/AV1Sharp.Checks -c Release -- --cli-checks publish/av1sharp${{ matrix.ext }}
       - name: Build package

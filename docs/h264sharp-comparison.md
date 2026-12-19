@@ -43,4 +43,6 @@ dotnet tests/AV1Sharp.Checks/bin/Release/net10.0/AV1Sharp.Checks.dll --cli-check
 
 To test both codecs together, run `powershell -File scripts/test-h264sharp-interop.ps1 -H264SharpPath path\to\h264sharp.exe` after building AV1Sharp. This requires FFmpeg. The script exchanges raw pictures in both directions and remuxes each stream into MP4 for batch and midpoint selection. H264Sharp requires MP4 for those operations.
 
-The [GitHub workflow](../.github/workflows/cli.yml) assumes a public repository and hosted runners with the pinned SDK and native toolchain. It checks managed and NativeAOT commands on Windows and Linux. Publishing a GitHub Release with a tag such as `v0.1.0` triggers attachment of the tested binaries and a versioned NuGet package. The workflow does not create releases or push packages to registries.
+The [GitHub workflow](../.github/workflows/cli.yml) checks managed and NativeAOT commands on Windows and Linux. Both jobs download the SDK in `global.json` into a temporary directory. When updating the SDK, refresh the SHA-512 digests in `scripts/ci-sdk.ps1` and `scripts/ci-sdk.sh` from the [.NET release metadata](https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json) and regenerate the NuGet lock files with that SDK.
+
+Publishing a GitHub Release with a tag such as `v0.1.0` triggers attachment of the tested binaries and a versioned NuGet package. The workflow does not create releases or push packages to registries.
